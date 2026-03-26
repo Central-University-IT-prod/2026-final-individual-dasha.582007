@@ -1,0 +1,57 @@
+services:
+  app:
+    platform: linux/amd64
+    build: .
+    container_name: backend_app
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+
+    volumes:
+      - ./src:/app
+    command: uvicorn main:app --host 0.0.0.0 --port 80 --reload
+
+  db:
+    image: postgres:16-alpine
+    container_name: backend_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: backend_redis
+    restart: unless-stopped
+
+  migrate:
+    build: .
+    container_name: backend_migrate
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    command: [ "sh", "-lc", "cd src && alembic upgrade head" ]
+    restart: "no"
+
+volumes:
+  pgdata:
+

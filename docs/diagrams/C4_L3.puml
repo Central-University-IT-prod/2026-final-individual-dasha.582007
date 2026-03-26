@@ -1,0 +1,51 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+LAYOUT_WITH_LEGEND()
+
+title C4 L3 - Component (backend_app) - Critical Path
+
+Person(client, "Client App / SDK", "Вызывает decide и отправляет events")
+Person(admin, "Admin / Experimenter", "Смотрит отчёты и guardrails, управляет сущностями")
+
+ContainerDb(db, "backend_db", "PostgreSQL", "Хранилище флагов/экспериментов/decisions/events/метрик")
+
+Container_Boundary(app, "backend_app (FastAPI)") {
+
+  Component(decide_api, "Decide API", "FastAPI Router", "POST /decide: выдаёт решения по флагам")
+  Component(target_dsl, "Target DSL Engine", "AST Parser/Evaluator", "Проверка targetRule для пользователя")
+  Component(traffic_alloc, "Traffic & Option Allocator", "Hash-based", "Traffic check + выбор варианта (deterministic)")
+  Component(decisions_store, "Decisions Store", "DB Access", "Чтение/запись decisions (stickiness/exposure)")
+
+  Component(events_api, "Events Ingest API", "FastAPI Router", "POST /events: приём событий")
+  Component(events_validate, "Event Validator & Dedup", "Domain logic", "Валидация и дедупликация событий")
+  Component(events_store, "Events Store", "DB Access", "Запись событий в БД (attribution/props)")
+
+  Component(reports_api, "Reports API", "FastAPI Router", "GET /report/live|timeline: метрики по вариантам")
+  Component(metrics_engine, "Metrics Engine", "SQL + AST", "SQL-агрегации + безопасное вычисление формул")
+  Component(guardrails_engine, "Guardrails Engine", "Rule evaluator", "Проверка guardrails на окне и пороге")
+}
+
+' --- Decide path
+Rel(client, decide_api, "Запрос решения", "HTTP/JSON")
+Rel(decide_api, decisions_store, "Загрузка флагов/экспериментов/последних решений", "SQL")
+Rel(decide_api, target_dsl, "Проверка targetRule", "in-process")
+Rel(decide_api, traffic_alloc, "Проверка traffic + выбор варианта", "in-process")
+Rel(decide_api, decisions_store, "Запись decisions/exposure", "SQL")
+
+' --- Events path
+Rel(client, events_api, "Отправка событий", "HTTP/JSON")
+Rel(events_api, events_validate, "Валидация и дедуп", "in-process")
+Rel(events_validate, events_store, "Сохранение события", "SQL")
+
+' --- Report + guardrails path
+Rel(admin, reports_api, "Запрос отчёта", "HTTP/JSON")
+Rel(reports_api, metrics_engine, "Вычисление метрик по окну времени", "in-process")
+Rel(metrics_engine, db, "SQL-агрегации по events/decisions", "SQL")
+Rel(reports_api, guardrails_engine, "Проверка guardrails", "in-process")
+Rel(guardrails_engine, metrics_engine, "Использует вычисление метрик", "in-process")
+
+' --- Stores to DB
+Rel(decisions_store, db, "Read/Write", "SQL")
+Rel(events_store, db, "Write", "SQL")
+
+@enduml

@@ -1,0 +1,17 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+LAYOUT_WITH_LEGEND()
+
+title C4 L1 - Context (LOTTY A/B Platform)
+
+Person(admin, "Admin / Experimenter / Approver / Viewer", "Управление сущностями, просмотр отчетов")
+Person(client, "Client App / SDK", "Запрашивает решения /decide и отправляет события")
+
+System_Boundary(ab, "LOTTY A/B Platform") {
+  System(platform, "A/B Platform Backend", "API: decide/events/reports/library + guardrails + metrics")
+}
+
+Rel(admin, platform, "управление сущностями, отчёты", "HTTP (Swagger)")
+Rel(client, platform, "decide + ingest events", "HTTP/JSON")
+
+@enduml

@@ -1,0 +1,29 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+LAYOUT_WITH_LEGEND()
+
+title C4 L2 - Container (LOTTY A/B Platform)
+
+Person(admin, "Admin / Experimenter / Approver / Viewer", "Управляет сущностями, смотрит отчёты")
+Person(client, "Client App / SDK", "Вызывает /decide и отправляет /events")
+
+System_Boundary(ab, "LOTTY A/B Platform") {
+
+  Container(app, "backend_app", "FastAPI (Uvicorn)", "Основной API: decide/events/reports/library + guardrails + metrics")
+
+  ContainerDb(db, "backend_db", "PostgreSQL 16", "Источник истины: флаги, эксперименты, решения, события, метрики, библиотека")
+
+  Container(redis, "backend_redis", "Redis 7", "In-memory кэш/временные данные (не использован, но подключен)")
+
+  Container(migrate, "backend_migrate", "Alembic", "One-shot контейнер миграций: применяет схему БД при старте")
+}
+
+Rel(admin, app, "Управление и просмотр отчётов", "HTTP (Swagger)")
+Rel(client, app, "decide + events", "HTTP/JSON")
+
+Rel(app, db, "Чтение/запись доменных данных", "SQLAlchemy async / SQL")
+Rel(app, redis, "Кэш/временное хранилище", "Redis protocol")
+
+Rel(migrate, db, "alembic upgrade head", "SQL")
+Rel(migrate, app, "Гарантирует миграции до старта API (compose depends_on)", "docker compose")
+@enduml
